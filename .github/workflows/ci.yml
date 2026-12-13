@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    env:
+      LOTTERY_ADMIN_USER: admin
+      LOTTERY_ADMIN_PASSWORD: ci-smoke-test-password-2026
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Compile & Flask endpoint smoke test
+        run: |
+          python -m py_compile app.py wsgi.py gunicorn.conf.py
+          python app.py --easter
+          python -c "import app as m; c = m.app.test_client(); r = c.get('/'); assert r.status_code == 200, r.status_code; print('Flask / status:', r.status_code)"
