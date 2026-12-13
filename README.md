@@ -1,5 +1,7 @@
 # Cosplay 漫展抽奖 + 返图系统
 
+[![CI](https://github.com/solcat1007/lottery-site/actions/workflows/ci.yml/badge.svg)](https://github.com/solcat1007/lottery-site/actions/workflows/ci.yml)
+
 一个轻量级 Flask 应用，为漫展现场提供「抽奖」+「返图展示」+「管理后台」一站式服务。
 
 ## 功能亮点
