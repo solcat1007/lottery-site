@@ -40,18 +40,6 @@ ADMIN_PASSWORD = os.environ.get('LOTTERY_ADMIN_PASSWORD', '')
 if not ADMIN_PASSWORD:
     raise RuntimeError('请设置环境变量 LOTTERY_ADMIN_PASSWORD')
 
-# 专属前台管理员（漫展现场工作人员使用，COS名+微信号，可无限次抽奖）
-# v2.0 安全加固：改为从环境变量读取，避免仓库里硬编码特权凭据。
-# 未设置时沿用兼容默认值，但启动时会打印明显警告，提醒部署者尽快覆盖。
-SUPER_COS_NAME = os.environ.get('LOTTERY_SUPER_COS_NAME', '管理员')
-SUPER_WECHAT_ID = os.environ.get('LOTTERY_SUPER_WECHAT_ID', 'admin2026')
-_SUPER_USING_DEFAULTS = (
-    SUPER_COS_NAME == '管理员' and SUPER_WECHAT_ID == 'admin2026'
-)
-if _SUPER_USING_DEFAULTS:
-    print('[安全警告] 专属管理员仍使用内置默认凭据（管理员/admin2026），'
-          '请设置 LOTTERY_SUPER_COS_NAME 与 LOTTERY_SUPER_WECHAT_ID 环境变量。')
-
 # 频率限制配置（v2.0：支持环境变量覆盖，便于不同规模漫展现场调整）
 def _env_int(name, default):
     try:
@@ -377,34 +365,11 @@ def get_client_ip():
     return request.remote_addr or 'unknown'
 
 
-def is_super_user(cos_name, wechat_id):
-    """判断是否为专属前台管理员（可无限次抽奖）"""
-    if not cos_name or not wechat_id:
-        return False
-    return (
-        cos_name.strip() == SUPER_COS_NAME
-        and wechat_id.strip() == SUPER_WECHAT_ID
-    )
-
-
 def rate_limit(max_per_minute, endpoint_key=None):
-    """频率限制装饰器（专属前台管理员豁免）"""
+    """按客户端IP执行频率限制；身份字段由客户端提交，不可用于权限豁免。"""
     def decorator(f):
         @wraps(f)
         def wrapper(*args, **kwargs):
-            # 尝试从请求体判断是否是专属前台管理员，是则跳过频率限制
-            super_bypass = False
-            try:
-                if request.method == 'POST' and request.is_json:
-                    body = request.get_json(silent=True) or {}
-                    if is_super_user(body.get('cosName'), body.get('wechatId')):
-                        super_bypass = True
-            except Exception:
-                pass
-
-            if super_bypass:
-                return f(*args, **kwargs)
-
             ip = get_client_ip()
             key = endpoint_key or request.endpoint
             now = time.time()
@@ -425,9 +390,7 @@ def rate_limit(max_per_minute, endpoint_key=None):
 
 
 def check_daily_lottery_limit(cos_name=None, wechat_id=None):
-    """检查同一IP每日抽奖次数限制（专属前台管理员豁免）"""
-    if is_super_user(cos_name, wechat_id):
-        return True, None
+    """检查同一IP每日抽奖次数限制；不信任客户端身份字段。"""
     ip = get_client_ip()
     today = datetime.now().strftime('%Y-%m-%d')
     if ip not in daily_lottery_store:
